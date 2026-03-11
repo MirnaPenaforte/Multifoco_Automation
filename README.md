@@ -1,40 +1,59 @@
-# Automação Multifoco - ETL e Integração API
+# Automação Multifoco - Relatório de Vendas e Estoque
 
-## 1. Visão Geral
-Este sistema automatiza o ciclo de vida de dados de vendas e estoque da Multifoco. A aplicação realiza a extração de dados brutos de um servidor FTP, executa transformações complexas via Pandas e integra os resultados consolidados em uma API C# (ASP.NET Core) operando em ambiente de containers Docker.
+Este sistema automatiza todo o ciclo de vida dos dados de Vendas e Estoque da Multifoco. A aplicação realiza a consolidação dos dados de entrada (arquivos CSV), cruza inteligências de estoque por lote e EAN e exporta o panorama consolidado em um arquivo Excel (.xlsx).
 
-## 2. Arquitetura do Projeto
-O software foi desenvolvido seguindo o princípio de separação de responsabilidades para garantir modularidade e manutenibilidade.
+## 🚀 1. Funcionalidades Principais
+- **Processamento Individualizado:** Lê planilhas brutas sem cabeçalho e aplica regras financeiras e organizacionais de Estoque, Preço de Custo, Validade, Faturamento Atual e etc.
+- **Inteligência de Data de Entrada:** O sistema descobre a Data de Entrada analisando os lotes do produto no Estoque (índices `[2]` e `[4]`). Somente credita uma nova data se o valor de estoque for maior e identificar um Lote distinto em relação ao dia anterior cruzado.
+- **Backup e Versionamento Automático:** Todos os arquivos consumidos em `imports/` e exportados em `output/` são copiados e arquivados por Mês e Dia.
+- **Limpeza Inteligente de Disco (Retention Policy):** As rotinas automatizadas limpam backups de meses anteriores quando atingem o prazo de validade (~30 dias - mantendo o ciclo mensal atual e anterior).
 
-### Estrutura de Pastas
-* **main.py**: Ponto de entrada e orquestrador do fluxo principal.
-* **core/**: Contém a inteligência de negócio e módulos de processamento.
-    * **processor.py**: Orquestrador de cálculos e união de dataframes (Vendas, Estoque, Custo, Faturamento, Validade).
-    * **capturer.py**: Gestor de identificação de arquivos locais e limpeza automática.
-    * **transformer.py**: Módulo de limpeza inicial e normalização de dados brutos.
-* **utils/**: Ferramentas de suporte e integração.
-    * **api_client.py**: Cliente HTTP para comunicação e upload de arquivos para a API C#.
-    * **ftp_client.py**: Cliente para coleta de arquivos via protocolo FTP.
-    * **storage_manager.py**: Lógica de retenção e limpeza de diretórios (limite de 3 arquivos).
-* **config/**: Configurações globais e gestão de ambiente.
-    * **settings.py**: Centralização de variáveis do .env e gestão de constantes do sistema.
 
-## 3. Fluxo de Operação
-O processo segue rigorosamente as seguintes etapas:
-1. **Sincronização**: Download da planilha mais recente do servidor FTP para o diretório de entrada.
-2. **Saneamento**: Gerenciamento da pasta de entrada, mantendo apenas os arquivos mais recentes para controle de armazenamento.
-3. **Processamento ETL**: Execução de módulos específicos para cálculo de estoque, faturamento total por EAN, custos e datas de entrada/validade.
-4. **Consolidação**: Merge encadeado dos dados processados utilizando a chave primária "Código EAN".
-5. **Integração**: Autenticação e envio do relatório finalizado para a API via requisição multipart/form-data através de sessão persistente.
+## 📂 2. Arquitetura do Projeto
 
-## 4. Configuração do Ambiente
-O sistema utiliza um arquivo **.env** para gestão de credenciais e endereços:
-* **BASE_URL**: URL base da API.
-* **API_EMAIL / API_PASS**: Credenciais de autenticação para acesso aos endpoints protegidos.
-* **FTP_HOST / FTP_USER / FTP_PASS**: Dados de conexão para o servidor de arquivos.
+### Estrutura de Diretórios
+- **`main.py`**: Arquivo e motor principal da automação. Orquestra a leitura, manipulação via Pandas e a gestão do armazenamento.
+- **`imports/`**: Pasta base inicial. **(Local onde você deve depositar os manuais `ESTOQUE.csv` e `VENDA.csv` antes da execução)**
+  - `backups/`: Histórico em formato `Mês/Dia` gerado automaticamente dos arquivos crus importados.
+- **`output/`**: Diretório final, onde é disponibilizada a exportação limpa.
+  - Guarda os arquivos organizados automaticamente em subpastas `Mês/Dia`, no formato `relatorio_vendas_DD-MM-AA.xlsx`.
+- **`core/`**: Inteligência de negócio Pandas, onde moram as lógicas:
+  - `Col_data_entrada.py`: Regras avançadas de identificação de lote e EAN baseada nos arquivos antigos do backup histórico.
+  - `Col_estoque.py`, `Col_Custo.py`, `Col_data_validade.py`, etc: Extração individual do dataframe de Estoque bruto.
+  - `read_Csv.py`: Gestor de leitura sem cabeçalhos.
+- **`utils/`**: Ferramentas e serviços de suporte de disco.
+  - `controler_import.py`: Gerencia a cópia rotativa pro backup diário dos CSVs em `/imports/backups` e limpeza dos vencidos.
+  - `exporter_excel.py`: Gera o Excel final com tipagem organizada e dispara o armazenamento logístico dentro da subpasta em `/output/`.
 
-## 5. Notas de Desenvolvimento
-* **Segurança**: O cliente de API utiliza persistência de sessão (requests.Session) para gerenciar cookies de autenticação de forma automática.
-* **Retenção de Dados**: Implementada lógica de expurgo automático para evitar o preenchimento excessivo de disco nos diretórios de importação e exportação.
+## ⚙️ 3. Como Inicializar e Rodar
 
----
+O projeto utiliza um ambiente virtual Python (`.venv`) para concentrar os pacotes de dependências (como `pandas` e `openpyxl`).
+
+**Passo 1:** Garanta que a sua `.venv` esteja ativada no terminal de seu Sistema Linux/Mac.
+```bash
+source .venv/bin/activate
+```
+
+**Passo 2:** Insira os seus arquivos CSV originados do ERP soltos dentro da pasta `imports`.
+- `ESTOQUE.csv`
+- `VENDA.csv`
+
+**Passo 3:** Rode a automação disparando o script principal.
+```bash
+python main.py
+```
+
+O sistema imprimirá o log em tela anunciando que os CSVs foram detectados, fazendo os backups nas pastas e gerando o seu Excel de exportação!
+
+## 🔄 4. O Fluxo de Operação e Processamento
+
+Quando ativado, o script executa categoricamente os seguintes passos:
+
+1. **Backup da Fonte**: Analisa toda a sujeira contida em `imports/` (arquivos `.csv`), cria as pastas Mês/Data (ex: `03_Marco_2026/10-03-2026`) dentro de `backups/` e arquiva esses originais com segurança.
+2. **Coleta de Estruturas Pandas**: Interpreta as colunas de Vendas e do Estoque com agrupamentos, extraindo chaves exclusivas vinculadas por **EAN**.
+3. **Cruzamento de Lotes (Data de Entrada)**: 
+   - Abre o último arquivo `.xlsx` arquivado dentro do relatórios, para descobrir o "status quo" antes desta nova execução.
+   - Abre o penúltimo backup de `ESTOQUE.csv` para traçar a diferença dos lotes.
+   - Analisa se o arquivo `ESTOQUE.csv` recém acoplado de hoje teve um realce da quantidade de produtos atrelado à invasão de um Lote diferente.
+4. **Exportação Controlada**: Gera o arquivo `relatorio_vendas_XX-XX-XX.xlsx` estruturado na ordem requerida junto a colunas em branco necessárias para uso administrativo futuro.
+5. **Automação de Arquivos Excel**: O relatório principal entra na sua correspondente subpasta diária, e em uníssono, as varreduras de pastas mensais limpam lixos vencidos (+30 dias defasados na linha do tempo mensal) descartando excesso de lixo no sistema.

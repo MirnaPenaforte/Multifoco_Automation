@@ -1,32 +1,33 @@
 import pandas as pd
 
-def buscar_preco_custo(df):
-    
-    #Captura o preço de custo da última entrada por Código EAN. Necessario ajuste para o nome que estiver na planilha
+def extrair_preco_custo(df_estoque):
+    """
+    Extrai o preço de custo (índice 5) mantendo o formato original string (ex: 15,20).
+    """
+    INDICE_EAN = 1
+    INDICE_PRECO = 5 
 
     try:
-        col_ean = 'Código EAN'
-        col_custo = 'CUSTO' 
-
-        print(f"Buscando preços de custo (coluna {col_custo})...")
-
-        # Garantir que a coluna existe antes de processar
-        if col_custo not in df.columns:
-            print(f"Erro: Coluna '{col_custo}' não encontrada na planilha!")
-            return None
-
-    
-        if df[col_custo].dtype == object:
-            df[col_custo] = df[col_custo].astype(str).str.replace('.', '', regex=False).str.replace(',', '.', regex=False)
+        # 1. Seleção e Cópia
+        df_custo = df_estoque[[INDICE_EAN, INDICE_PRECO]].copy()
+        df_custo.columns = ['EAN', 'Preço Custo']
         
-        df[col_custo] = pd.to_numeric(df[col_custo], errors='coerce').fillna(0)
-
-        # Ultima ocorrência
-        df_custo = df.drop_duplicates(subset=[col_ean], keep='last')
+        # 2. Limpeza do EAN (sempre necessária)
+        df_custo['EAN'] = df_custo['EAN'].astype(str).str.strip()
         
-        # Renomeando
-        return df_custo[[col_ean, col_custo]].rename(columns={col_custo: 'Preço Custo'})
+        # 3. Tratamento do Preço como TEXTO EXATO
+        # Forçamos para string e limpamos apenas espaços nas pontas.
+        # NÃO fazemos replace de vírgula nem conversão para numeric.
+        df_custo['Preço Custo'] = df_custo['Preço Custo'].astype(str).str.strip()
+
+        # Substituímos 'nan' (caso venha vazio no CSV) por '0,00' ou vazio
+        df_custo['Preço Custo'] = df_custo['Preço Custo'].replace('nan', '0,00')
+
+        # 4. Pega a última ocorrência (Preço mais recente)
+        df_custo = df_custo.drop_duplicates(subset=['EAN'], keep='last')
+
+        return df_custo
 
     except Exception as e:
-        print(f"Erro ao buscar preço de custo: {e}")
+        print(f"❌ Erro ao capturar preço de custo (texto): {e}")
         return None

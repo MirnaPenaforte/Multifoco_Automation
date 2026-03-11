@@ -1,26 +1,43 @@
 import pandas as pd
 
-def buscar_data_validade(df):
+def processar_validade_estoque(df_estoque):
+    """
+    Pega a data de validade mais próxima (mínima) para cada EAN.
+    """
+    # VARIÁVEIS DE CONFIGURAÇÃO
+    INDICE_EAN = 1
+    INDICE_VALIDADE = 3
 
-    #Busca data de Validade pela mais recente por EAN, !Necessario ajuste para o nome que estiver na planilha!
     try:
-        col_ean = 'Código EAN'
-        col_origem = 'VALIDADE'
-        col_destino = 'Data Validade'
+        # PONTO DE APRENDIZADO 1: Sanitização
+        df_estoque[INDICE_EAN] = df_estoque[INDICE_EAN].astype(str).str.strip()
 
+        # PONTO DE APRENDIZADO 2: Conversão de Data
+        # O 'dayfirst=True' é vital para o padrão brasileiro (DD/MM/AAAA)
+        # 'errors=coerce' transforma datas inválidas em NaT (Not a Time)
+        df_estoque[INDICE_VALIDADE] = pd.to_datetime(
+            df_estoque[INDICE_VALIDADE], 
+            dayfirst=True, 
+            errors='coerce'
+        )
 
-        df[col_origem] = pd.to_datetime(df[col_origem], errors='coerce')
+        # 1. Filtrar o que não tem data (opcional, dependendo da sua regra)
+        # Se você quer ignorar quem não tem validade:
+        # df_estoque = df_estoque.dropna(subset=[INDICE_VALIDADE])
 
-        df_ordenado = df.sort_values(by=[col_ean, col_origem], ascending=True)
+        # 2. Agrupamento: Queremos a 'min' (data mais próxima/mais antiga)
+        df_validade = df_estoque.groupby(INDICE_EAN)[INDICE_VALIDADE].min().reset_index()
 
-        df_ordenado[col_origem] = df_ordenado[col_origem].dt.strftime('%d/%m/%Y')
+        # 3. Renomear para a saída desejada
+        df_validade.columns = ['EAN', 'Data Validade']
 
-       
-        df_validade = df_ordenado.drop_duplicates(subset=[col_ean], keep='last')
-        
-      
-        return df_validade[[col_ean, col_origem]].rename(columns={col_origem: col_destino})
+        df_validade['Data Validade'] = df_validade['Data Validade'].dt.strftime('%d/%m/%Y')
+
+        # Opcional: Substituir valores vazios (NaT) por uma string amigável ou manter vazio
+        df_validade['Data Validade'] = df_validade['Data Validade'].fillna('')
+
+        return df_validade
 
     except Exception as e:
-        print(f"❌ Erro ao buscar validade: {e}")
+        print(f"❌ Erro ao processar validade: {e}")
         return None
